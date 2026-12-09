@@ -1,357 +1,207 @@
 # Domain-Specific Semantic RAG System
 
-A Retrieval-Augmented Generation (RAG) system designed for domain-specific applications such as legal, medical, and financial domains. This system features advanced query transformation, semantic routing, hybrid retrieval, and cross-encoder reranking for high-precision information retrieval and generation.
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![ChromaDB](https://img.shields.io/badge/vector%20store-ChromaDB-FF6F61)](https://www.trychroma.com/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
+A retrieval-augmented generation (RAG) API for domain documents such as legal, medical and financial files. It rewrites each question into several variants, routes it to dense, keyword or hybrid retrieval, reranks the results with a cross-encoder, and answers with an LLM using only the retrieved context.
 
 ## Features
 
-- **Multi-format Document Support**: Process PDF, DOCX, TXT, HTML, and Markdown files
-- **Advanced Query Processing**: Query decomposition, expansion, and spelling correction
-- **Semantic Routing**: Intelligent selection between dense and sparse retrieval strategies
-- **Hybrid Retrieval**: Combination of vector similarity and keyword-based search
-- **Cross-encoder Reranking**: Precision ranking of results using transformer models
-- **Multi-LLM Support**: Integration with OpenAI, Anthropic, HuggingFace, and AWS Bedrock
-- **Production Ready**: API endpoints, monitoring, caching, and containerization
-- **Extensible Architecture**: Modular design for easy customization and extension
+- **Document ingestion:** PDF, DOCX, TXT, HTML and Markdown, split into overlapping chunks.
+- **Query transformation:** long questions joined by "and"/"or" or comparing "X vs Y" are split into sub-questions, domain terms (legal, medical, financial, document, analysis) get synonym variants, and a short list of common misspellings is corrected.
+- **Semantic routing:** rule-based routing picks a retrieval strategy per question. Short, definitional, year or legal-term questions go to keyword search; descriptive "explain / compare" questions go to dense search; mixed signals use hybrid.
+- **Three retrieval strategies:**
+  - **Dense:** cosine similarity over `all-mpnet-base-v2` sentence embeddings in ChromaDB.
+  - **Sparse:** [BM25 (Okapi)](https://en.wikipedia.org/wiki/Okapi_BM25) keyword search over the stored chunks.
+  - **Hybrid:** dense and BM25 results fused with Reciprocal Rank Fusion (RRF).
+- **Cross-encoder reranking** with `ms-marco-MiniLM-L-6-v2`.
+- **Answer generation** with Google Gemini or OpenAI, plus a `mock` provider for offline testing.
+- **API extras:** API-key authentication, query history and feedback in SQLite, Prometheus metrics, optional Redis caching.
 
-## Architecture Overview
+## How it works
 
 ```mermaid
-graph TB
-    subgraph "Input Layer"
-        A[PDF Documents]
-        B[DOCX Files]
-        C[Text Files]
-        D[HTML Content]
+flowchart LR
+    subgraph Ingest["Ingest · POST /api/v1/ingest"]
+        direction LR
+        F[Files] --> P[Parse and chunk] --> E[Embed] --> C[(ChromaDB)]
+        P --> S[(SQLite chunks)]
     end
-
-    subgraph "Processing Pipeline"
-        E[Document Processor]
-        F[Embedding Engine]
-        G[Vector Store]
+    subgraph Query["Query · POST /api/v1/query"]
+        direction LR
+        Q[Question] --> T[Transform into variants] --> R{Route}
+        R -->|dense| D[Vector search]
+        R -->|sparse| B[BM25 search]
+        R -->|hybrid| H[Dense + BM25<br/>RRF fusion]
+        D & B & H --> X[Cross-encoder rerank] --> L[LLM answer]
     end
-
-    subgraph "Query Processing"
-        H[Query API]
-        I[Query Transformer]
-        J[Semantic Router]
-        K[Hybrid Retriever]
-        L[Reranker]
-        M[LLM Generator]
-    end
-
-    subgraph "Output Layer"
-        N[JSON Response]
-        O[Answer with Citations]
-        P[Source References]
-    end
-
-    A --> E
-    B --> E
-    C --> E
-    D --> E
-    E --> F
-    F --> G
-    H --> I
-    I --> J
-    J --> K
-    K --> G
-    G --> L
-    L --> M
-    M --> N
-    N --> O
-    N --> P
+    C -.-> D
+    S -.-> B
 ```
 
-## Quick Start
+The BM25 index is built in memory from the chunk table the first time keyword search runs, and rebuilt after new documents are ingested.
+
+## Getting started
 
 ### Prerequisites
 
-- Python 3.9+
+- Python 3.11 or newer
+- A Gemini or OpenAI API key, or set `LLM_PROVIDER=mock` to try it without one
 - Redis (optional, for caching)
-- API keys for your chosen LLM provider
 
-### Installation
+### 1. Install
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/Usamaniaz219/Domain-Specific-Sementic-Rag-System.git
-   cd Domain-Specific-Sementic-Rag-System
-   ```
-
-2. **Install dependencies**
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. **Configure environment variables**
-   ```bash
-   cp .env.example .env
-   # Edit .env with your API keys and settings
-   ```
-
-4. **Run the application**
-   ```bash
-   python main.py
-   ```
-
-   Or using Docker:
-   ```bash
-   docker-compose up -d
-   ```
-
-### Usage Examples
- ```bash
-1. **Ingest documents**
-  #  ```bash
-  curl -X POST "http://localhost:8000/api/v1/ingest" \
-  -H "Content-Type: application/json" \
-  -H "API-Key: my-rag-system-password-123" \
-  -d '{
-      "file_paths": [
-          "./data/test1.txt",
-          "./data/test2.txt"
-      ]
-  }'
-   ```
 ```bash
-2. **Query the system**
-   <!-- ```bash -->
-  curl -X POST "http://localhost:8000/api/v1/query" \
+git clone https://github.com/Usamaniaz219/domain-specific-semantic-rag.git
+cd domain-specific-semantic-rag
+
+python -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+The embedding and reranker models (about 500 MB in total) download from Hugging Face on first use.
+
+### 2. Configure
+
+```bash
+cp .env.example .env
+```
+
+Then edit `.env`: set `API_KEY` to a secret of your choice, and add `GEMINI_API_KEY` or `OPENAI_API_KEY` for your `LLM_PROVIDER`. `.env` is git-ignored, so never commit it.
+
+### 3. Run
+
+```bash
+python main.py --reload
+```
+
+The API listens on http://localhost:8000.
+
+### 4. Ingest documents and ask questions
+
+Put your files in `data/`, then send every request with your `API_KEY` in the `API-Key` header:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/ingest \
   -H "Content-Type: application/json" \
-  -H "API-Key: my-rag-system-password-123" \
-  -d '{
-      "question": "What are the storage requirements for legal documents?",
-      "user_id": "user-123"
-  }'
-   ```
+  -H "API-Key: <your-api-key>" \
+  -d '{"file_paths": ["./data/contract.pdf", "./data/policy.docx"]}'
+```
 
-3. **Check system health**
-   ```bash
-   curl http://localhost:8000/health
-   ```
+```bash
+curl -X POST http://localhost:8000/api/v1/query \
+  -H "Content-Type: application/json" \
+  -H "API-Key: <your-api-key>" \
+  -d '{"question": "How long must signed contracts be retained?", "user_id": "user-123"}'
+```
 
-## API Documentation
+## API
 
-### Endpoints
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/ingest` | API key | Parse, chunk, embed and store the listed files |
+| `POST` | `/api/v1/query` | API key | Answer a question from the ingested documents |
+| `POST` | `/api/v1/feedback` | API key | Record a 1–5 rating for a past query |
+| `GET` | `/api/v1/health` | API key | Component status, model and vector store |
+| `GET` | `/health` | none | Liveness check |
+| `GET` | `/metrics` | none | Prometheus metrics |
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/v1/ingest` | Ingest documents into the system |
-| POST | `/api/v1/query` | Process a query and return results |
-| POST | `/api/v1/feedback` | Submit feedback on query responses |
-| GET | `/health` | System health check |
-| GET | `/metrics` | Prometheus metrics |
-
-### Query Request Format
+**Query request:**
 
 ```json
 {
-  "question": "What are the requirements for document storage?",
-  "user_id": "optional-user-identifier",
-  "conversation_history": [
-    {
-      "role": "user",
-      "content": "Previous question"
-    },
-    {
-      "role": "assistant", 
-      "content": "Previous answer"
-    }
-  ]
+  "question": "How long must signed contracts be retained?",
+  "user_id": "user-123",
+  "conversation_history": [{"role": "user", "content": "…"}]
 }
 ```
 
-### Response Format
+**Query response:**
 
 ```json
 {
-  "question": "What are the requirements for document storage?",
-  "answer": "Based on the Legal Documents Act ....",
-  "contexts": [
-    {
-      "text": "Document content...",
-      "source": "document.pdf",
-      "page_number": 15,
-      "score": 0.92
-    }
-  ],
-  "scores": [0.92, 0.87],
-  "processing_time": 1.24,
+  "question": "How long must signed contracts be retained?",
+  "answer": "Signed contracts must be retained for seven years…",
+  "contexts": [{"chunk_id": "…", "source": "contract.pdf", "text": "…"}],
+  "scores": [0.91, 0.74, 0.62],
+  "processing_time": 1.42,
   "strategy_used": "hybrid",
-  "query_variations": ["transformed query 1", "query 2"],
-  "model": "gpt-4",
-  "usage": {
-    "prompt_tokens": 456,
-    "completion_tokens": 89,
-    "total_tokens": 545
-  }
+  "query_variations": ["How long must signed contracts be retained?", "…"],
+  "model": "gemini-2.5-flash",
+  "usage": {"prompt_tokens": 812, "completion_tokens": 64}
 }
 ```
 
 ## Configuration
 
-### Environment Variables
+All settings live in `config/settings.py` and can be overridden in `.env`. The most useful ones:
 
-Key configuration options in `.env`:
+| Variable | Description | Default |
+| --- | --- | --- |
+| `API_KEY` | Value clients must send in the `API-Key` header | none (required) |
+| `LLM_PROVIDER` | `gemini`, `openai` or `mock` | `gemini` |
+| `LLM_MODEL` | Model name for the provider | `gemini-pro` |
+| `EMBEDDING_MODEL` | Sentence-transformers model | `sentence-transformers/all-mpnet-base-v2` |
+| `RERANKER_MODEL` | Cross-encoder model | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
+| `CHUNK_SIZE` / `CHUNK_OVERLAP` | Chunk length and overlap, in characters | `512` / `50` |
+| `TOP_K_RETRIEVAL` | Results per query variant before reranking | `10` |
+| `TOP_K_RERANK` | Results kept after reranking | `3` |
+| `DATABASE_URL` | SQLAlchemy URL for chunks, history and feedback | `sqlite:///./rag_system.db` |
+| `REDIS_URL` | Enables caching of query transforms and routes | unset |
 
-```ini
-# LLM Provider Settings
-LLM_PROVIDER=openai
-LLM_MODEL=gpt-4
-OPENAI_API_KEY=your-api-key
+ChromaDB is the supported vector store. The code also contains Pinecone and Weaviate adapters, but they target older client APIs and are not tested.
 
-# Vector Store Settings
-VECTOR_STORE_TYPE=chroma
-EMBEDDING_MODEL=sentence-transformers/all-mpnet-base-v2
-
-# Performance Settings
-CHUNK_SIZE=512
-CHUNK_OVERLAP=50
-TOP_K_RETRIEVAL=10
-TOP_K_RERANK=3
-
-# API Settings
-API_KEY=your-secret-api-key
-API_HOST=0.0.0.0
-API_PORT=8000
-```
-
-### Supported LLM Providers
-
-- OpenAI (GPT-4, GPT-3.5-Turbo)
-- Gemini
-- Anthropic (Claude models)
-- HuggingFace (local models)
-- AWS Bedrock
-
-### Supported Vector Stores
-
-- ChromaDB (default, local)
-- Pinecone (cloud)
-- Weaviate (self-hosted or cloud)
-
-## Advanced Usage
-
-### Custom Document Parsers
-
-Extend the system by adding custom parsers:
-
-```python
-# In custom_parsers.py
-from core.document_processor import DocumentProcessor
-
-class CustomDocumentProcessor(DocumentProcessor):
-    def _load_custom_format(self, file_path: Path) -> str:
-        # Implement custom parsing logic
-        return parsed_content
-
-# Update settings.py to use custom processor
-DOCUMENT_PROCESSOR_CLASS = "custom_parsers.CustomDocumentProcessor"
-```
-
-### Custom Retrieval Strategies
-
-Implement domain-specific retrieval logic:
-
-```python
-# In custom_retrieval.py
-from core.vector_store import VectorStore
-
-class CustomVectorStore(VectorStore):
-    def _domain_specific_search(self, query_vector, domain_keywords):
-        # Domain-specific retrieval logic
-        return results
-```
-
-### Monitoring and Metrics
-
-The system exposes Prometheus metrics at `/metrics`:
-
-- `http_requests_total`: Total API requests
-- `http_request_duration_seconds`: Request latency
-- `rag_processing_time`: RAG pipeline performance
-- `embedding_cache_hits`: Cache efficiency metrics
-
-## Development
-
-### Project Structure
+## Project structure
 
 ```
-rag_system/
-├── api/                 # FastAPI application and routes
-├── config/              # Configuration settings
-├── core/                # Core RAG components
-├── models/              # Database models and schemas
-├── tests/               # Test cases
-├── utils/               # Utility functions
-└── data/                # Document storage
+├── main.py                   # Starts the FastAPI server
+├── api/
+│   ├── app.py                # App, middleware, /health and /metrics
+│   ├── routes.py             # /api/v1 endpoints
+│   └── middleware.py         # API-key auth and request logging
+├── core/
+│   ├── rag_system.py         # Pipeline: transform → route → retrieve → rerank → answer
+│   ├── document_processor.py # Parsing and chunking
+│   ├── embedding_engine.py   # Sentence-transformers embeddings
+│   ├── vector_store.py       # Dense, sparse and hybrid search
+│   ├── keyword_index.py      # BM25 index
+│   ├── query_processor.py    # Query transformation and routing
+│   ├── reranker.py           # Cross-encoder reranking
+│   └── llm_generator.py      # Gemini / OpenAI / mock answer generation
+├── config/                   # Settings and enums
+├── models/                   # SQLAlchemy tables and Pydantic schemas
+├── utils/                    # Logging, caching, metrics
+├── tests/                    # Pytest suite
+├── Dockerfile
+└── docker-compose.yml
 ```
 
-
-
-### Adding New Features
-
-1. Follow the modular architecture pattern
-2. Add tests for new functionality
-3. Update documentation
-4. Ensure backward compatibility
-
-## Deployment
-
-### Docker Deployment
+## Tests
 
 ```bash
-# Build and run with Docker Compose
-docker-compose up -d
-
-# Scale workers
-docker-compose up -d --scale rag-api=4
+pytest -q
 ```
 
-## Performance Tuning
+The tests cover BM25 ranking, sparse and hybrid search over the chunk database, RRF fusion and dense-result handling. They use a temporary SQLite file and mock the vector store, so they need no API keys or model downloads.
 
-### Optimizing for Specific Domains
+## Docker
 
-1. **Legal Documents**: Increase chunk size to 1024, focus on precise retrieval
-2. **Medical Research**: Use domain-specific embeddings (e.g., BioBERT)
-3. **Financial Reports**: Implement table extraction and numeric reasoning
-
-## Troubleshooting
-
-### Common Issues
-
-1. **Document parsing failures**: Check file permissions and format support
-2. **High response times**: Enable caching and optimize chunk size
-3. **Low accuracy**: Adjust similarity threshold and reranker parameters
-
-### Debug Mode
-
-Enable debug logging for troubleshooting:
-
-```ini
-# In .env
-DEBUG=true
-LOG_LEVEL=DEBUG
+```bash
+cp .env.example .env    # then edit it
+docker compose up -d
 ```
 
-## Contributing
+This starts the API on port 8000 and a Redis container.
 
-1. Fork the repository
-2. Create a feature branch
-3. Add tests for new functionality
-4. Submit a pull request
+## Limitations
+
+- Query transformation, routing and spelling correction are rule-based, not learned.
+- The BM25 index lives in memory and is rebuilt from the database on first use, which suits thousands of chunks rather than millions.
+- After a server restart, call ingest again before querying: the pipeline only marks itself ready after an ingest in the same process.
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## Support
-
-For support and questions:
-
-- Create an issue on GitHub
-- Check the documentation
-- Review existing issues for solutions
-
-
-**Note**: This system is designed for production use but should be thoroughly tested for your specific use case before deployment in critical environments.
+Released under the [MIT License](LICENSE).
