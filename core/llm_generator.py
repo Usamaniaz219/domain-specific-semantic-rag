@@ -29,7 +29,12 @@ class LLMGenerator:
         self.model_name = settings.LLM_MODEL
         self.max_tokens = settings.MAX_TOKENS
         self.temperature = settings.TEMPERATURE
-        self._init_gemini()
+        if self.provider == LLMProvider.OPENAI:
+            self._init_openai()
+        elif self.provider == LLMProvider.GEMINI:
+            self._init_gemini()
+        else:
+            self._init_mock()
         logger.info(f"LLM generator initialized with {self.provider}:{self.model_name}")
     
     def _init_mock(self):

@@ -7,6 +7,14 @@ import PyPDF2
 import docx
 from config.settings import settings
 from config.constants import FileType
+
+EXTENSION_TO_FILE_TYPE = {
+    ".txt": FileType.TXT,
+    ".pdf": FileType.PDF,
+    ".docx": FileType.DOCX,
+    ".html": FileType.HTML,
+    ".md": FileType.MD,
+}
 from bs4 import BeautifulSoup
 from utils.logger import get_logger
 import re
@@ -55,7 +63,7 @@ class DocumentProcessor:
                     'content': content,
                     'metadata': {
                         'source': str(file_path),
-                        'file_type': FileType(file_extension[1:]),
+                        'file_type': EXTENSION_TO_FILE_TYPE[file_extension],
                         'file_size': file_size,
                         'load_time': datetime.now().isoformat(),
                         'file_hash': self._calculate_file_hash(file_path)
