@@ -7,9 +7,8 @@ from config.settings import settings
 from config.constants import RetrievalStrategy
 from utils.logger import get_logger
 from models.database import get_db_session, DocumentChunk
+from core.keyword_index import BM25Index
 import datetime
-import weaviate
-from weaviate import Client
 
 
 
@@ -21,6 +20,7 @@ class VectorStore:
     def __init__(self):
         self.vector_store_type = settings.VECTOR_STORE_TYPE
         self.collection_name = settings.COLLECTION_NAME
+        self._keyword_index: Optional[BM25Index] = None  # built lazily from the database
         
         if self.vector_store_type == "chroma":
             self._init_chroma()
@@ -71,6 +71,7 @@ class VectorStore:
     def _init_weaviate(self):
         """Initialize Weaviate vector store"""
         try:
+            from weaviate import Client  # weaviate-client v3 API
             self.client = Client(
                 url=os.getenv("WEAVIATE_URL", "http://localhost:8080")
             )
@@ -113,6 +114,7 @@ class VectorStore:
         
         # Also store in database for metadata management
         self._store_in_database(metadata_list)
+        self._keyword_index = None  # rebuild BM25 with the new chunks on next search
         
         logger.info(f"Added {len(vectors)} vectors to store")
     
@@ -221,17 +223,25 @@ class VectorStore:
     #     finally:
     #         session.close()
     
-    def search(self, query_vector: np.ndarray, top_k: int = 5, 
-               strategy: RetrievalStrategy = RetrievalStrategy.DENSE) -> List[Tuple[float, Dict[str, Any]]]:
-        """Search for similar vectors"""
+    def search(self, query_vector: np.ndarray, top_k: int = 5,
+               strategy: RetrievalStrategy = RetrievalStrategy.DENSE,
+               query_text: Optional[str] = None) -> List[Tuple[float, Dict[str, Any]]]:
+        """Search by embedding (dense), BM25 keywords (sparse) or both (hybrid).
+
+        Sparse and hybrid search need ``query_text``; without it they fall
+        back to dense search.
+        """
+        if strategy != RetrievalStrategy.DENSE and not query_text:
+            logger.warning(f"{strategy.value} search needs query_text; using dense search")
+            strategy = RetrievalStrategy.DENSE
+
         if strategy == RetrievalStrategy.DENSE:
             return self._dense_search(query_vector, top_k)
         elif strategy == RetrievalStrategy.SPARSE:
-            return self._sparse_search(query_vector, top_k)
+            return self._sparse_search(query_text, top_k)
         else:
-            # Hybrid approach
             dense_results = self._dense_search(query_vector, top_k)
-            sparse_results = self._sparse_search(query_vector, top_k)
+            sparse_results = self._sparse_search(query_text, top_k)
             return self._combine_results(dense_results, sparse_results, top_k)
     
     def _dense_search(self, query_vector: np.ndarray, top_k: int) -> List[Tuple[float, Dict[str, Any]]]:
@@ -243,10 +253,13 @@ class VectorStore:
                 include=["metadatas", "distances", "documents"]
             )
             
+            # Chroma keeps the chunk text in "documents", not in the metadata,
+            # so add it back for the reranker and the answer prompt.
             return [
-                # (1 - distance, metadata[0])  # Convert distance to similarity
-                (1 - distance, metadata)
-                for distance, metadata in zip(results["distances"][0], results["metadatas"][0])
+                (1 - distance, {**metadata, "text": document})
+                for distance, metadata, document in zip(
+                    results["distances"][0], results["metadatas"][0], results["documents"][0]
+                )
             ]
         
         elif self.vector_store_type == "pinecone":
@@ -277,40 +290,30 @@ class VectorStore:
                 for item in results["data"]["Get"][self.collection_name]
             ]
     
-    def _sparse_search(self, query_vector: np.ndarray, top_k: int) -> List[Tuple[float, Dict[str, Any]]]:
-        """Sparse keyword-based search (simulated)"""
-        # In production, this would use Elasticsearch or similar
-        # For now, we'll simulate by getting all chunks and doing text search
-        
-        session = get_db_session()
-        try:
-            # Get all chunks (this is inefficient, use proper search in production)
-            chunks = session.query(DocumentChunk).all()
-            
-            # Simple keyword matching (would use BM25 in production)
-            results = []
-            for chunk in chunks:
-                # Simple scoring based on keyword matches
-                score = self._calculate_keyword_score(chunk.text, query_vector)
-                if score > settings.SIMILARITY_THRESHOLD:
-                    results.append((score, {
+    def _sparse_search(self, query_text: str, top_k: int) -> List[Tuple[float, Dict[str, Any]]]:
+        """BM25 keyword search over all stored chunks."""
+        return self._get_keyword_index().search(query_text, top_k)
+
+    def _get_keyword_index(self) -> BM25Index:
+        """Build the BM25 index from the chunk database on first use."""
+        if self._keyword_index is None:
+            session = get_db_session()
+            try:
+                chunks = [
+                    {
                         "text": chunk.text,
                         "source": chunk.source,
                         "file_type": chunk.file_type,
-                        "chunk_id": chunk.chunk_id
-                    }))
-            
-            # Sort and return top results
-            results.sort(key=lambda x: x[0], reverse=True)
-            return results[:top_k]
-        finally:
-            session.close()
-    
-    def _calculate_keyword_score(self, text: str, query_vector: np.ndarray) -> float:
-        """Calculate keyword matching score (simulated)"""
-        # In production, this would use proper keyword scoring
-        return np.random.random()  # Placeholder
-    
+                        "chunk_id": chunk.chunk_id,
+                    }
+                    for chunk in session.query(DocumentChunk).all()
+                ]
+            finally:
+                session.close()
+            self._keyword_index = BM25Index(chunks)
+            logger.info(f"Built BM25 index over {len(self._keyword_index)} chunks")
+        return self._keyword_index
+
     def _combine_results(self, dense_results: List[Tuple[float, Dict[str, Any]]], 
                         sparse_results: List[Tuple[float, Dict[str, Any]]], 
                         top_k: int) -> List[Tuple[float, Dict[str, Any]]]:

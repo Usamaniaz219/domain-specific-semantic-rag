@@ -96,7 +96,8 @@ class SemanticRAGSystem:
             results = self.vector_store.search(
                 self.embedding_engine.generate_embedding(query_variant),
                 settings.TOP_K_RETRIEVAL,
-                strategy
+                strategy,
+                query_text=query_variant
             )
             all_results.extend(results)
         
