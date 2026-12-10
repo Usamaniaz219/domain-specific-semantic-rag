@@ -23,14 +23,14 @@ A retrieval-augmented generation (RAG) API for domain documents such as legal, m
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph Ingest["Ingest · POST /api/v1/ingest"]
-        direction LR
+        direction TB
         F[Files] --> P[Parse and chunk] --> E[Embed] --> C[(ChromaDB)]
         P --> S[(SQLite chunks)]
     end
     subgraph Query["Query · POST /api/v1/query"]
-        direction LR
+        direction TB
         Q[Question] --> T[Transform into variants] --> R{Route}
         R -->|dense| D[Vector search]
         R -->|sparse| B[BM25 search]
@@ -143,7 +143,7 @@ All settings live in `config/settings.py` and can be overridden in `.env`. The m
 | --- | --- | --- |
 | `API_KEY` | Value clients must send in the `API-Key` header | none (required) |
 | `LLM_PROVIDER` | `gemini`, `openai` or `mock` | `gemini` |
-| `LLM_MODEL` | Model name for the provider | `gemini-pro` |
+| `LLM_MODEL` | Model name for the provider | `gemini-2.5-flash` |
 | `EMBEDDING_MODEL` | Sentence-transformers model | `sentence-transformers/all-mpnet-base-v2` |
 | `RERANKER_MODEL` | Cross-encoder model | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | Chunk length and overlap, in characters | `512` / `50` |

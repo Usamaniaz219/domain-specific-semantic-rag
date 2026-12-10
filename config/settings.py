@@ -57,7 +57,7 @@ class Settings(BaseSettings):
     # TEMPERATURE: float = 0.1
 
     LLM_PROVIDER:str = "gemini"
-    LLM_MODEL: str = "gemini-pro"
+    LLM_MODEL: str = "gemini-2.5-flash"
     MAX_TOKENS: int = 1000
     TEMPERATURE: float = 0.1
 
