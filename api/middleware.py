@@ -61,8 +61,6 @@ class LoggingMiddleware(BaseHTTPMiddleware):
             
         except Exception as e:
             duration = time.time() - start_time
-            print("################################")
-            print("duration ###########",duration)
             logger.error(
                 f"Request {request_id} {request.method} {request.url.path} "
                 f"failed after {duration:.2f}s: {str(e)}"

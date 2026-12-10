@@ -95,7 +95,6 @@ async def feedback_endpoint(request: FeedbackRequest):
         )
         return {"success": True, "message": "Feedback recorded"}
     except Exception as e:
-        print("##########################################")
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/health", response_model=HealthResponse)

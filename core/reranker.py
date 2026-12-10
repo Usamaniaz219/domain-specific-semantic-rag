@@ -32,7 +32,6 @@ class Reranker:
         if not results or not self.model:
             return results[:self.top_k] if results else []
         
-        print("results  ###########",results)
         # Prepare query-document pairs for cross-encoder
         # pairs = [(query, result[1]['text']) for result in results]
         # pairs = [(query, result[1]['content']) for result in results]

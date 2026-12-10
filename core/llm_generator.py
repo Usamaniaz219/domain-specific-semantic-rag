@@ -25,7 +25,6 @@ class LLMGenerator:
     
     def __init__(self):
         self.provider = settings.LLM_PROVIDER
-        print("self provider",self.provider)
         self.model_name = settings.LLM_MODEL
         self.max_tokens = settings.MAX_TOKENS
         self.temperature = settings.TEMPERATURE

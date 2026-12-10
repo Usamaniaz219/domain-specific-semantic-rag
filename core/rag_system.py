@@ -38,11 +38,9 @@ class SemanticRAGSystem:
         
         # Convert to Path objects
         file_paths = [Path(fp) for fp in file_paths]
-        print("file_paths",file_paths)
         
         # Load documents
         documents = self.document_processor.load_documents(file_paths)
-        print("documents",documents)
         
         # Chunk documents
         chunks = self.document_processor.chunk_documents(documents)
@@ -116,9 +114,6 @@ class SemanticRAGSystem:
         # Step 5: Generate answer
         # context = "\n\n".join([metadata['text'] for _, metadata in reranked_results])
         context = "\n\n".join([metadata.get('text', '') for _, metadata in reranked_results])
-        # print("###########################################")
-        print("context",context)
-        # print("#####################")
         llm_response = self.llm_generator.generate_answer(question, context, conversation_history)
         # print("##############################")
         # print("llm response",llm_response)
