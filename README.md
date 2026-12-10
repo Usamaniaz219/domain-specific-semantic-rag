@@ -23,7 +23,7 @@ A retrieval-augmented generation (RAG) API for domain documents such as legal, m
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph Ingest["Ingest · POST /api/v1/ingest"]
         direction TB
         F[Files] --> P[Parse and chunk] --> E[Embed] --> C[(ChromaDB)]
