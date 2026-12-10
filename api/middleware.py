@@ -1,4 +1,5 @@
-from fastapi import Request, HTTPException
+from fastapi import Request
+from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 import time
 import uuid
@@ -19,7 +20,9 @@ class AuthMiddleware(BaseHTTPMiddleware):
         # Check API key
         api_key = request.headers.get("API-Key")
         if not api_key or api_key != settings.API_KEY:
-            raise HTTPException(status_code=401, detail="Invalid API key")
+            # Return the response directly: an HTTPException raised inside
+            # BaseHTTPMiddleware is not converted and becomes a 500.
+            return JSONResponse(status_code=401, content={"detail": "Invalid API key"})
         
         return await call_next(request)
 

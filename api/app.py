@@ -1,14 +1,11 @@
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
-from typing import Optional
 import datetime
-import time
 from config.settings import settings
-from utils.monitoring import setup_metrics, monitor_requests
+from utils.monitoring import setup_metrics
 from api.middleware import AuthMiddleware, LoggingMiddleware
 from api.routes import router as api_router
-from core.rag_system import SemanticRAGSystem
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -46,11 +43,10 @@ async def root():
     return {"message": "Domain-Specific Semantic RAG System API"}
 
 @app.get("/health")
-async def health(): 
-    rag_system = SemanticRAGSystem()
+async def health():
     return {
         "status": "healthy",
-        "timestamp": datetime.now(),
+        "timestamp": datetime.datetime.now(),
         "version": "1.0.0",
         "model": settings.LLM_MODEL,
         "vector_store": settings.VECTOR_STORE_TYPE

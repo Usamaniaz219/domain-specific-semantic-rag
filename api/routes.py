@@ -1,8 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
-from typing import List
-import time
+from fastapi import APIRouter, HTTPException, BackgroundTasks
 import datetime
-import config.settings as settings
+from config.settings import settings
 from models.schemas import (
     QueryRequest, QueryResponse, FeedbackRequest, 
     IngestRequest, IngestResponse, HealthResponse
@@ -102,7 +100,7 @@ async def health_check():
     """Health check endpoint"""
     return {
         "status": "healthy",
-        "timestamp": datetime.now(),
+        "timestamp": datetime.datetime.now(),
         "version": "1.0.0",
         "model": settings.LLM_MODEL,
         "vector_store": settings.VECTOR_STORE_TYPE
