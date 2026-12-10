@@ -1,4 +1,3 @@
-import logging
 from typing import List, Dict, Any, Tuple, Optional
 import numpy as np
 import os
@@ -8,7 +7,6 @@ from config.constants import RetrievalStrategy
 from utils.logger import get_logger
 from models.database import get_db_session, DocumentChunk
 from core.keyword_index import BM25Index
-import datetime
 
 
 
@@ -148,7 +146,7 @@ class VectorStore:
     
     def _add_to_weaviate(self, vectors: np.ndarray, metadata_list: List[Dict[str, Any]]):
         """Add vectors to Weaviate"""
-        with self.client.batch as batch:
+        with self.client.batch:
             for i, (vector, metadata) in enumerate(zip(vectors, metadata_list)):
                 properties = {
                     "text": metadata['text'],

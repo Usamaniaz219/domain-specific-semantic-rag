@@ -1,6 +1,5 @@
-import logging
 import re
-from typing import List, Dict, Any, Optional
+from typing import List, Optional
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from config.settings import settings

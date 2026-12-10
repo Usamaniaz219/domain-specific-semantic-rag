@@ -1,18 +1,15 @@
-import os
 from pathlib import Path
 from typing import List, Optional
-import time
 
 
 # Handle the pydantic compatibility issue
 try:
-    from pydantic.v1 import BaseSettings, Field
+    from pydantic.v1 import BaseSettings
 except ImportError:
     try:
-        from pydantic import BaseSettings, Field
+        from pydantic import BaseSettings
     except ImportError:
         from pydantic_settings import BaseSettings
-        from pydantic import Field
 
 class Settings(BaseSettings):
     # Application settings

@@ -1,7 +1,6 @@
 import hashlib
-import logging
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any
 from datetime import datetime
 import PyPDF2
 import docx

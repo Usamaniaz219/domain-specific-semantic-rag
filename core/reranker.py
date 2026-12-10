@@ -1,6 +1,4 @@
-import logging
 from typing import List, Dict, Any, Tuple
-import numpy as np
 from sentence_transformers import CrossEncoder
 from config.settings import settings
 from utils.logger import get_logger

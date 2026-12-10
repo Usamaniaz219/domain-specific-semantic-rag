@@ -1,17 +1,14 @@
-import logging
 import os
 from typing import List, Dict, Any, Optional
 from tenacity import retry, stop_after_attempt, wait_exponential
 from dotenv import load_dotenv
 import google.generativeai as genai
 from google.generativeai.types import HarmCategory, HarmBlockThreshold
-import google.generativeai as genai
 import openai
 from config.settings import settings
 from config.constants import LLMProvider
 from utils.logger import get_logger
 from utils.cache import get_cache, set_cache
-import torch
 import hashlib
 import json
 import random
