@@ -1,5 +1,6 @@
 # Domain-Specific Semantic RAG System
 
+[![CI](https://github.com/Usamaniaz219/domain-specific-semantic-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/Usamaniaz219/domain-specific-semantic-rag/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![ChromaDB](https://img.shields.io/badge/vector%20store-ChromaDB-FF6F61)](https://www.trychroma.com/)
