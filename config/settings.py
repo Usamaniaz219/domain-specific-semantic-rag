@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     MAX_TOKENS: int = 1000
     TEMPERATURE: float = 0.1
 
+    # How long a query waits for queued or running ingestion before giving up
+    INGEST_WAIT_TIMEOUT: float = 300.0
+
  
 
 

@@ -98,6 +98,8 @@ curl -X POST http://localhost:8000/api/v1/query \
   -d '{"question": "How long must signed contracts be retained?", "user_id": "user-123"}'
 ```
 
+Ingestion runs in the background, so the ingest call returns at once. A query sent while ingestion is queued or running waits for it to finish, then answers from the new documents. If ingestion takes longer than `INGEST_WAIT_TIMEOUT` (300 seconds by default), the query returns `503` and can be retried.
+
 ## API
 
 | Method | Path | Auth | Description |

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi.concurrency import run_in_threadpool
 import datetime
 from config.settings import settings
 from models.schemas import (
@@ -14,6 +15,15 @@ rag_system = SemanticRAGSystem()
 @router.post("/query", response_model=QueryResponse)
 async def query_endpoint(request: QueryRequest):
     """Process a user query through the RAG system"""
+    # Wait for any queued or running ingestion so the answer sees those documents.
+    # Waiting in a worker thread keeps the event loop free for other requests.
+    idle = await run_in_threadpool(rag_system.ingestion.wait_until_idle, settings.INGEST_WAIT_TIMEOUT)
+    if not idle:
+        raise HTTPException(
+            status_code=503,
+            detail="Document ingestion is still running; retry the query shortly.",
+        )
+
     try:
         # Process the query
         response = rag_system.query(
@@ -66,15 +76,22 @@ async def ingest_endpoint(request: IngestRequest, background_tasks: BackgroundTa
     """Ingest documents into the system"""
     try:
         # Run ingestion in background
-        background_tasks.add_task(
-            rag_system.ingest_documents,
-            request.file_paths,
-            request.user_id
-        )
-        
+        # Mark the job pending now, not when the task starts, so a query sent
+        # right after this response still waits for it.
+        rag_system.ingestion.start()
+        try:
+            background_tasks.add_task(
+                rag_system.run_pending_ingestion,
+                request.file_paths,
+                request.user_id
+            )
+        except Exception:
+            rag_system.ingestion.finish()
+            raise
+
         return IngestResponse(
             success=True,
-            message="Document ingestion started in background",
+            message="Document ingestion started in background; queries wait for it to finish",
             documents_processed=0,  # Will be updated async
             chunks_created=0
         )

@@ -11,6 +11,7 @@ from core.vector_store import VectorStore
 from core.query_processor import QueryProcessor
 from core.reranker import Reranker
 from core.llm_generator import LLMGenerator
+from core.ingestion_tracker import IngestionTracker
 
 
 logger = get_logger(__name__)
@@ -27,7 +28,20 @@ class SemanticRAGSystem:
         self.llm_generator = LLMGenerator()
         
         self.is_initialized = False
+        self.ingestion = IngestionTracker()
         logger.info("Semantic RAG system initialized")
+
+    def run_pending_ingestion(self, file_paths: List[str], user_id: Optional[str] = None):
+        """Run an ingestion job that was registered with self.ingestion.start().
+
+        Always releases the job, even on failure, so waiting queries never hang.
+        """
+        try:
+            return self.ingest_documents(file_paths, user_id)
+        except Exception:
+            logger.exception("Background ingestion failed")
+        finally:
+            self.ingestion.finish()
     
     @monitor_requests
     def ingest_documents(self, file_paths: List[str], user_id: Optional[str] = None):
