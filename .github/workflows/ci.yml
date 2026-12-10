@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/ruff-action@v3
+        with:
+          args: check --select F,E9 .
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    env:
+      LLM_PROVIDER: mock
+      API_KEY: ci-key
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install dependencies (CPU-only PyTorch)
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Cache Hugging Face models
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ hashFiles('config/settings.py') }}
+
+      - name: API smoke test
+        run: |
+          set -euo pipefail
+          export DATABASE_URL="sqlite:///$RUNNER_TEMP/smoke.db"
+          python -m uvicorn api.app:app --port 8000 > "$RUNNER_TEMP/server.log" 2>&1 &
+          trap 'kill %1 || true; echo "--- server log"; tail -n 40 "$RUNNER_TEMP/server.log"' EXIT
+
+          for i in $(seq 1 90); do
+            curl -sf -o /dev/null http://127.0.0.1:8000/health && break
+            sleep 2
+          done
+
+          H=(-H "API-Key: $API_KEY" -H "Content-Type: application/json")
+          curl -sf http://127.0.0.1:8000/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/v1/health)" = 401
+          curl -sf "${H[@]}" http://127.0.0.1:8000/api/v1/health > /dev/null
+
+          echo "Signed contracts must be retained for seven years after expiry." > "$RUNNER_TEMP/contract.txt"
+          curl -sf "${H[@]}" -d "{\"file_paths\": [\"$RUNNER_TEMP/contract.txt\"]}" \
+            http://127.0.0.1:8000/api/v1/ingest
+          # Query straight away: it must wait for the background ingest.
+          curl -sf "${H[@]}" -d '{"question": "How long must signed contracts be retained?", "user_id": "ci"}' \
+            http://127.0.0.1:8000/api/v1/query > "$RUNNER_TEMP/query.json"
+          python - "$RUNNER_TEMP/query.json" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1]))
+          assert d["strategy_used"] != "error", d["answer"]
+          assert "seven years" in d["answer"], d["answer"]
+          print("query OK:", d["strategy_used"])
+          PY
